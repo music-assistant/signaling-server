@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.5](https://github.com/music-assistant/signaling-server/compare/v2.0.4...v2.0.5) (2026-12-21)
+
+
+### Bug Fixes
+
+* **deps:** update node.js to v26.15.1 (CVE-2026-143945) ([#12](https://github.com/music-assistant/signaling-server/issues/12)) ([b68f1dd](https://github.com/music-assistant/signaling-server/commit/b68f1dd1b7095e293794e57f4460dec78e58b183))
+* **deps:** update ws to v8.23.2 (GHSA-37g9-w4hg-h9qr) ([#13](https://github.com/music-assistant/signaling-server/issues/13)) ([40a8b20](https://github.com/music-assistant/signaling-server/commit/40a8b20440a35542ee5d595162f73d65e6938fec))
+
 ## [2.0.4](https://github.com/music-assistant/signaling-server/compare/v2.0.3...v2.0.4) (2026-11-17)
 
 
