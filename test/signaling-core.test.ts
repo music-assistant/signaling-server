@@ -149,6 +149,40 @@ describe('SignalingCore disconnect cleanup', () => {
   })
 })
 
+describe('SignalingCore session owner', () => {
+  const REMOTE_ID = 'MA-TEST-HOME'
+
+  it('keeps another server out of an established session', () => {
+    const server = register(REMOTE_ID)
+    const { client, sessionId } = openSession(server, REMOTE_ID)
+    const other = register('MA-TEST-OTHER')
+
+    for (const type of ['answer', 'ice-candidate']) {
+      const received = client.sent.length
+      core.handleMessage(other, { type, sessionId, data: 'other' })
+      assert.deepEqual(other.sent.at(-1), { type: 'error', error: 'Client not found' })
+      assert.equal(client.sent.length, received)
+
+      core.handleMessage(server, { type, sessionId, data: 'own' })
+      assert.deepEqual(client.sent.at(-1), { type, sessionId, data: 'own' })
+    }
+  })
+
+  it('keeps another server from accepting a session', () => {
+    const server = register(REMOTE_ID)
+    const { client, sessionId } = requestSession(server, REMOTE_ID)
+    const other = register('MA-TEST-OTHER')
+
+    core.handleMessage(other, { type: 'session-ready', sessionId, iceServers: [] })
+    assert.deepEqual(other.sent.at(-1), { type: 'error', error: 'Client not found' })
+    assert.equal(client.sent.length, 0)
+
+    core.handleMessage(server, { type: 'session-ready', sessionId, iceServers: [] })
+    assert.equal(client.sent.at(-1)?.type, 'connected')
+    assert.equal(client.sent.at(-1)?.remoteId, REMOTE_ID)
+  })
+})
+
 describe('SignalingCore rate limiting', () => {
   const HOME = '198.51.100.1'
   const REMOTE_ID = 'MA-TEST-HOME'
