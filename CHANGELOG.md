@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.6](https://github.com/music-assistant/signaling-server/compare/v2.0.5...v2.0.6) (2026-12-26)
+
+
+### Bug Fixes
+
+* give each session its own rate limit ([#15](https://github.com/music-assistant/signaling-server/issues/15)) ([1de1196](https://github.com/music-assistant/signaling-server/commit/1de1196fb725352f71a2821502e16b8054e1594f))
+* only let a server use its own sessions ([#16](https://github.com/music-assistant/signaling-server/issues/16)) ([6e4475a](https://github.com/music-assistant/signaling-server/commit/6e4475a6a061b54edd7c17fb6d0025a4b25ee5ac))
+
 ## [2.0.5](https://github.com/music-assistant/signaling-server/compare/v2.0.4...v2.0.5) (2026-12-21)
 
 
