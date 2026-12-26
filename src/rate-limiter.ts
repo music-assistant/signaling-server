@@ -3,7 +3,7 @@
  * Uses a sliding window approach with exponential backoff for repeat offenders.
  */
 export class RateLimiter {
-  // IP -> { count, windowStart, blocked, blockExpires, violations }
+  // Key (an IP or a session ID) -> { count, windowStart, blocked, blockExpires, violations }
   private requests: Map<
     string,
     {
@@ -39,12 +39,12 @@ export class RateLimiter {
   }
 
   /**
-   * Check if an IP is allowed to make a request.
+   * Check if a key (an IP or a session ID) is allowed to make a request.
    * Returns { allowed: boolean, retryAfter?: number }
    */
-  checkRequest(ip: string): { allowed: boolean; retryAfter?: number } {
+  checkRequest(key: string): { allowed: boolean; retryAfter?: number } {
     const now = Date.now()
-    let record = this.requests.get(ip)
+    let record = this.requests.get(key)
 
     // Check if currently blocked
     if (record?.blocked) {
@@ -59,7 +59,7 @@ export class RateLimiter {
 
     if (!record) {
       record = { count: 0, windowStart: now, blocked: false, blockExpires: 0, violations: 0 }
-      this.requests.set(ip, record)
+      this.requests.set(key, record)
     }
 
     // Reset window if expired
@@ -136,6 +136,13 @@ export class RateLimiter {
     }
 
     return false
+  }
+
+  /**
+   * Drop the request record of a key that will not be used again.
+   */
+  forget(key: string): void {
+    this.requests.delete(key)
   }
 
   /**

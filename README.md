@@ -77,7 +77,8 @@ mise run docker:clean       # Remove built images
 │  - Maintains WebSocket connections                                  │
 │  - Routes signaling messages                                        │
 │  - Manages the Remote ID registry (in memory)                       │
-│  - Rate limits lookups and connections per IP                       │
+│  - Rate limits lookups and connections per IP,                      │
+│    and relayed messages per session                                 │
 └─────────────────────────────────────────────────────────────────────┘
               ↑                                    ↑
               │ WebSocket                          │ WebSocket
@@ -92,7 +93,7 @@ mise run docker:clean       # Remove built images
                              WebRTC
 ```
 
-`src/signaling-core.ts` holds the protocol logic and is generic over the WebSocket type; `src/standalone.ts` is the HTTP and WebSocket entry point; `src/rate-limiter.ts` is the per-IP rate limiter. `test/protocol.test.ts` drives the whole protocol against a running build.
+`src/signaling-core.ts` holds the protocol logic and is generic over the WebSocket type; `src/standalone.ts` is the HTTP and WebSocket entry point; `src/rate-limiter.ts` is the rate limiter, used per IP and per session. `test/protocol.test.ts` drives the whole protocol against a running build.
 
 ## API
 
@@ -211,7 +212,7 @@ Response:
 
 2. **Remote ID Security**: Remote IDs should be sufficiently random to prevent guessing. The MA server generates these IDs.
 
-3. **Rate Limiting**: Built-in rate limiting protects against brute force attacks on the `/api/check` endpoint and WebSocket connections. Blocked clients get HTTP `429` or WebSocket close code `4029`.
+3. **Rate Limiting**: Built-in rate limiting protects against brute force attacks on the `/api/check` endpoint and WebSocket connections. Each IP has one budget for lookups, new connections, registrations and connect requests. A blocked IP gets HTTP `429`, WebSocket close code `4029` or, on an open connection, an error message. The `session-ready`, `offer`, `answer` and `ice-candidate` messages of a session count against a budget of that session (100 per minute, both sides together) instead, so a home where the server and all clients share one public IP can have many sessions at once. A session over its budget does not affect the IP or other sessions, and a blocked IP does not interrupt established sessions. A message for a session the sender takes no part in counts against its IP.
 
 ## Environment Variables
 
