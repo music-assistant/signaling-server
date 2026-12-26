@@ -287,6 +287,40 @@ describe('Signaling session', () => {
 })
 
 describe('Rate limiting', () => {
+  it('relays many sessions of one IP within a minute', async () => {
+    const maServer = await Peer.connect()
+    maServer.send({ type: 'register-server', remoteId: 'MA-TEST-HOME' })
+    await maServer.expect({ type: 'registered', remoteId: 'MA-TEST-HOME' })
+
+    for (let i = 0; i < 5; i++) {
+      const client = await Peer.connect()
+      client.send({ type: 'connect-request', remoteId: 'MA-TEST-HOME' })
+      const { sessionId } = (await maServer.next()) as Msg
+      maServer.send({ type: 'session-ready', sessionId, iceServers: [] })
+      await client.expect({
+        type: 'connected',
+        remoteId: 'MA-TEST-HOME',
+        sessionId,
+        iceServers: [],
+      })
+      for (let n = 0; n < 12; n++) {
+        client.send({ type: 'ice-candidate', data: n })
+        await maServer.expect({ type: 'ice-candidate', data: n, sessionId })
+        maServer.send({ type: 'ice-candidate', sessionId, data: n })
+        await client.expect({ type: 'ice-candidate', sessionId, data: n })
+      }
+      client.close(1000, 'done')
+      await maServer.expect({ type: 'client-disconnected', sessionId })
+    }
+
+    const health = (await (await fetch(`${BASE}/health`)).json()) as {
+      rateLimiter: { trackedIps: number; blockedIps: number }
+    }
+    assert.equal(health.rateLimiter.trackedIps, 1)
+    assert.equal(health.rateLimiter.blockedIps, 0)
+    maServer.close(1000, 'done')
+  })
+
   // Runs last: it blocks the test client's IP for several minutes.
   it('blocks brute-force lookups over HTTP and WebSocket', async () => {
     let blockedAt = -1

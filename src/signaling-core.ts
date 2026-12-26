@@ -45,6 +45,13 @@ export interface ConnectionMetadata {
   id: string
 }
 
+// A full exchange is at most about 50 messages: some 20 candidates from the
+// server, up to 25 from the browser, and the offer, answer and session-ready.
+// This leaves room for a second exchange, such as an ICE restart.
+const MAX_SESSION_MESSAGES_PER_MINUTE = 100
+
+const RELAY_MESSAGE_TYPES = new Set(['offer', 'answer', 'ice-candidate', 'session-ready'])
+
 /**
  * Generate a unique session ID
  */
@@ -76,8 +83,14 @@ export class SignalingCore<WS> {
   // Map of WebSocket -> client IP (for rate limiting)
   public wsClientIp: Map<WS, string> = new Map()
 
-  // Rate limiter instance
+  // Rate limiter per client IP
   public rateLimiter: RateLimiter
+
+  // Rate limiter per session ID, for the messages relayed within a session
+  public sessionRateLimiter = new RateLimiter({
+    windowMs: 60000,
+    maxRequests: MAX_SESSION_MESSAGES_PER_MINUTE,
+  })
 
   // Callback to send a message to a WebSocket
   private sendFn: (ws: WS, message: string) => void
@@ -119,13 +132,18 @@ export class SignalingCore<WS> {
   }
 
   /**
-   * Check rate limit for a WebSocket. Returns false if blocked.
+   * Check the rate limit for a message from a WebSocket. Returns false if blocked.
    */
-  checkRateLimit(ws: WS): boolean {
+  checkRateLimit(ws: WS, message: SignalingMessage): boolean {
     const ip = this.wsClientIp.get(ws)
     if (!ip) return true // No IP tracking, allow
 
-    const result = this.rateLimiter.checkRequest(ip)
+    // A server and its clients at home share one public IP, so what they relay
+    // counts against the session and not against that IP.
+    const sessionId = this.getRelaySessionId(ws, message)
+    const result = sessionId
+      ? this.sessionRateLimiter.checkRequest(sessionId)
+      : this.rateLimiter.checkRequest(ip)
     if (!result.allowed) {
       this.send(ws, {
         type: 'error',
@@ -134,6 +152,23 @@ export class SignalingCore<WS> {
       return false
     }
     return true
+  }
+
+  /**
+   * Get the ID of the session a message is relayed in. Returns undefined for any
+   * other message, and when the WebSocket is not a party to an existing session.
+   */
+  private getRelaySessionId(ws: WS, message: SignalingMessage): string | undefined {
+    if (!RELAY_MESSAGE_TYPES.has(message.type)) return undefined
+
+    const metadata = this.wsMetadata.get(ws)
+    const sessionId = metadata?.type === 'client' ? metadata.id : message.sessionId
+    if (!metadata || !sessionId) return undefined
+
+    const session = this.clients.get(sessionId) ?? this.pendingClients.get(sessionId)
+    if (!session) return undefined
+    if (metadata.type === 'server' && session.remoteId !== metadata.id) return undefined
+    return sessionId
   }
 
   private send(ws: WS, message: object): void {
@@ -154,7 +189,7 @@ export class SignalingCore<WS> {
   handleMessage(ws: WS, message: SignalingMessage): void {
     // Rate limit check for non-ping/pong messages
     if (message.type !== 'ping' && message.type !== 'pong') {
-      if (!this.checkRateLimit(ws)) {
+      if (!this.checkRateLimit(ws, message)) {
         return
       }
     }
@@ -417,6 +452,7 @@ export class SignalingCore<WS> {
           if (clientData.remoteId === remoteId) {
             this.send(clientData.ws, { type: 'peer-disconnected' })
             this.clients.delete(sessionId)
+            this.sessionRateLimiter.forget(sessionId)
           }
         }
 
@@ -426,6 +462,7 @@ export class SignalingCore<WS> {
             if (pending.timeout) clearTimeout(pending.timeout)
             this.send(pending.ws, { type: 'error', error: 'Server disconnected' })
             this.pendingClients.delete(sessionId)
+            this.sessionRateLimiter.forget(sessionId)
           }
         }
       } else {
@@ -451,6 +488,7 @@ export class SignalingCore<WS> {
         this.clients.delete(sessionId)
       }
 
+      this.sessionRateLimiter.forget(sessionId)
       this.wsMetadata.delete(ws)
     }
   }
