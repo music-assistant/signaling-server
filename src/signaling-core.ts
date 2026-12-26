@@ -6,6 +6,8 @@
  * and implements the send/close callbacks.
  */
 
+import { randomInt } from 'node:crypto'
+
 export { RateLimiter } from './rate-limiter.js'
 import { RateLimiter } from './rate-limiter.js'
 
@@ -59,7 +61,7 @@ export function generateSessionId(): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
   let result = ''
   for (let i = 0; i < 16; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length))
+    result += chars.charAt(randomInt(chars.length))
   }
   return result
 }
@@ -357,6 +359,10 @@ export class SignalingCore<WS> {
       return
     }
     const remoteId = serverMetadata.id
+    if (pending.remoteId !== remoteId) {
+      this.sendError(ws, 'Client not found')
+      return
+    }
 
     // Clear the timeout
     if (pending.timeout) {
@@ -414,7 +420,7 @@ export class SignalingCore<WS> {
       }
 
       const clientData = this.clients.get(sessionId)
-      if (!clientData) {
+      if (!clientData || clientData.remoteId !== metadata.id) {
         this.sendError(ws, 'Client not found')
         return
       }
